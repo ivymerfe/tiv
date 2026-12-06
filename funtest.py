@@ -274,6 +274,14 @@ def test_asserts(d):
     )
     stdout, rc = run_jvm(out, "ca", "chk", ["5"])
     expect("runtime-asserts holds", judge(stdout, rc, "5", False), stdout)
+    src = "chk(x: int) returns r: int { assume x > 0; r = x; }"
+    r, out = compile_to(d, "cm", src, "rt", "--runtime-asserts")
+    expect("runtime assume compiles", r.returncode == 0, r.stderr)
+    stdout, rc = run_jvm(out, "cm", "chk", ["-1"])
+    expect("runtime assume violation", judge(stdout, rc, ("exc", "java.lang.AssertionError"), False), stdout)
+    r, out = compile_to(d, "cm2", src, "plain")
+    stdout, rc = run_jvm(out, "cm2", "chk", ["-1"])
+    expect("assume ignored without flag", judge(stdout, rc, "-1", False), stdout)
 
 
 def test_neg(d):

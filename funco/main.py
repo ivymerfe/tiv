@@ -12,18 +12,21 @@ from .codegen import compile_module
 from .llvm import compile_llvm
 
 
-def strip(n):
+def prep(n, runtime):
     k, f = n.kind, n.fields
     if k in ("Assert", "Assume"):
-        return Node("Block", n.pos, body=[])
+        if not runtime:
+            return Node("Block", n.pos, body=[])
+        n.kind = "Assert"
+        return n
     if k in ("Block", "Seq"):
-        f["body"] = [strip(s) for s in f["body"]]
+        f["body"] = [prep(s, runtime) for s in f["body"]]
     elif k == "If":
-        f["then"] = strip(f["then"])
+        f["then"] = prep(f["then"], runtime)
         if f["else_"] is not None:
-            f["else_"] = strip(f["else_"])
+            f["else_"] = prep(f["else_"], runtime)
     elif k == "While":
-        f["body"] = strip(f["body"])
+        f["body"] = prep(f["body"], runtime)
     return n
 
 
@@ -52,10 +55,9 @@ def main():
     if errs or ast is None:
         sys.exit(1)
 
-    if not a.runtime_asserts:
-        for n in ast.fields["items"]:
-            if n.kind == "Function":
-                n.fields["body"] = strip(n.fields["body"])
+    for n in ast.fields["items"]:
+        if n.kind == "Function":
+            n.fields["body"] = prep(n.fields["body"], a.runtime_asserts)
 
     funcs = gen_module(ast)
     passes = set() if a.o0 else {"cprop", "algebra", "dce"}
