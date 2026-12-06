@@ -5,3 +5,4 @@ __pycache__
 *.png
 *.class
 *.o
+/.funbuild
