@@ -9,6 +9,7 @@ from hw04.ir import build_cfg, gen_module
 from hw04.opt import optimize
 
 from .codegen import compile_module
+from .llvm import compile_llvm
 
 
 def strip(n):
@@ -29,14 +30,15 @@ def strip(n):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("file")
-    ap.add_argument("-o", dest="out")
+    ap.add_argument("-o", dest="out", default=".")
     ap.add_argument("-O0", dest="o0", action="store_true")
     ap.add_argument("--runtime-asserts", action="store_true")
+    ap.add_argument("--target", choices=["jvm", "llvm"], default="jvm")
+    ap.add_argument("--entry")
     ap.add_argument("--dfa", default="dfa.csv")
     a = ap.parse_args()
 
-    out = a.out or os.path.splitext(os.path.basename(a.file))[0] + ".class"
-    cls = os.path.splitext(os.path.basename(out))[0]
+    cls = os.path.splitext(os.path.basename(a.file))[0]
 
     text = open(a.file, encoding="utf-8").read()
     dfa = dfa_from_csv(a.dfa)
@@ -61,9 +63,19 @@ def main():
         build_cfg(f)
         optimize(f, passes)
 
-    data = compile_module(cls, ast, funcs)
-    with open(out, "wb") as fh:
-        fh.write(data)
+    os.makedirs(a.out, exist_ok=True)
+    try:
+        if a.target == "jvm":
+            data = compile_module(cls, ast, funcs)
+            with open(os.path.join(a.out, cls + ".class"), "wb") as fh:
+                fh.write(data)
+        else:
+            data = compile_llvm(ast, funcs, a.entry)
+            with open(os.path.join(a.out, cls + ".ll"), "w", encoding="utf-8") as fh:
+                fh.write(data)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        sys.exit(1)
 
 
 main()

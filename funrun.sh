@@ -6,5 +6,5 @@ shift 2
 cls=$(basename "$f" .funny)
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-python3 -m funco.main "$f" -o "$d/$cls.class"
+python3 -m funco.main "$f" -o "$d"
 java -cp "$d:funrt" Run "$cls" "$fn" "$@"

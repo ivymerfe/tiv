@@ -21,6 +21,8 @@ def tokenize(dfa: DFA, text: str, skip: set[str]) -> list[tuple[str, str, int]]:
 
         while i < n:
             c = text[i]
+            if ord(c) >= 128:
+                c = "\x7f"
             next_state = dfa.transitions.get((state, c), dfa.trap_state)
             if next_state == dfa.trap_state:
                 break

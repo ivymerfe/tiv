@@ -4,3 +4,4 @@ __pycache__
 *.dot
 *.png
 *.class
+*.o
