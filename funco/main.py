@@ -1,0 +1,69 @@
+import argparse
+import os
+import sys
+
+from hw01.dfa import dfa_from_csv
+from hw02.parser import Node, parse
+from hw03.checker import Checker, format_error
+from hw04.ir import build_cfg, gen_module
+from hw04.opt import optimize
+
+from .codegen import compile_module
+
+
+def strip(n):
+    k, f = n.kind, n.fields
+    if k in ("Assert", "Assume"):
+        return Node("Block", n.pos, body=[])
+    if k in ("Block", "Seq"):
+        f["body"] = [strip(s) for s in f["body"]]
+    elif k == "If":
+        f["then"] = strip(f["then"])
+        if f["else_"] is not None:
+            f["else_"] = strip(f["else_"])
+    elif k == "While":
+        f["body"] = strip(f["body"])
+    return n
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("file")
+    ap.add_argument("-o", dest="out")
+    ap.add_argument("-O0", dest="o0", action="store_true")
+    ap.add_argument("--runtime-asserts", action="store_true")
+    ap.add_argument("--dfa", default="dfa.csv")
+    a = ap.parse_args()
+
+    out = a.out or os.path.splitext(os.path.basename(a.file))[0] + ".class"
+    cls = os.path.splitext(os.path.basename(out))[0]
+
+    text = open(a.file, encoding="utf-8").read()
+    dfa = dfa_from_csv(a.dfa)
+    ast, errs = parse(text, dfa)
+    if ast is not None and not errs:
+        c = Checker()
+        c.check(ast)
+        errs = sorted(set(c.errors))
+    for pos, msg in errs:
+        print(format_error(text, pos, msg), file=sys.stderr)
+    if errs or ast is None:
+        sys.exit(1)
+
+    if not a.runtime_asserts:
+        for n in ast.fields["items"]:
+            if n.kind == "Function":
+                n.fields["body"] = strip(n.fields["body"])
+
+    funcs = gen_module(ast)
+    passes = set() if a.o0 else {"cprop", "algebra", "dce"}
+    for f in funcs:
+        build_cfg(f)
+        optimize(f, passes)
+
+    data = compile_module(cls, ast, funcs)
+    with open(out, "wb") as fh:
+        fh.write(data)
+
+
+main()
