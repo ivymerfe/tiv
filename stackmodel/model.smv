@@ -1,0 +1,74 @@
+MODULE machine(safe)
+VAR
+  sp : 0..4;
+  pc : 0..2;
+  f1 : 0..2;
+  f2 : 0..2;
+  f3 : 0..2;
+  g1 : 0..2;
+  g2 : 0..2;
+  g3 : 0..2;
+  g4 : 0..2;
+  act : {call_a, call_b, ret, idle};
+  done : boolean;
+  want : 0..2;
+DEFINE
+  can_call := case safe : sp < 3; TRUE : sp < 4; esac;
+  can_ret := sp >= 1;
+  eff := case
+    act = call_a & can_call : 1;
+    act = call_b & can_call : 2;
+    act = ret & can_ret : 3;
+    TRUE : 0;
+  esac;
+  pushed := case eff = 1 : 1; eff = 2 : 2; TRUE : 0; esac;
+  top := case sp = 1 : f1; sp = 2 : f2; sp = 3 : f3; TRUE : 0; esac;
+  gtop := case sp = 1 : g1; sp = 2 : g2; sp = 3 : g3; sp = 4 : g4; TRUE : 0; esac;
+ASSIGN
+  init(sp) := 0;
+  init(pc) := 0;
+  init(f1) := 0;
+  init(f2) := 0;
+  init(f3) := 0;
+  init(g1) := 0;
+  init(g2) := 0;
+  init(g3) := 0;
+  init(g4) := 0;
+  init(done) := FALSE;
+  init(want) := 0;
+  next(sp) := case
+    pushed != 0 : sp + 1;
+    eff = 3 : sp - 1;
+    TRUE : sp;
+  esac;
+  next(pc) := case
+    pushed != 0 : 0;
+    eff = 3 : top;
+    TRUE : pc;
+  esac;
+  next(f1) := case pushed != 0 & sp = 0 : pushed; TRUE : f1; esac;
+  next(f2) := case pushed != 0 & sp = 1 : pushed; TRUE : f2; esac;
+  next(f3) := case pushed != 0 & sp = 2 : pushed; TRUE : f3; esac;
+  next(g1) := case pushed != 0 & sp = 0 : pushed; TRUE : g1; esac;
+  next(g2) := case pushed != 0 & sp = 1 : pushed; TRUE : g2; esac;
+  next(g3) := case pushed != 0 & sp = 2 : pushed; TRUE : g3; esac;
+  next(g4) := case pushed != 0 & sp = 3 : pushed; TRUE : g4; esac;
+  next(done) := eff = 3;
+  next(want) := case eff = 3 : gtop; TRUE : want; esac;
+FAIRNESS act = ret
+
+MODULE main
+VAR
+  ok : machine(TRUE);
+  bad : machine(FALSE);
+
+LTLSPEC NAME ok_depth := G (ok.sp <= 3)
+LTLSPEC NAME ok_frames := G (ok.sp <= 3 & ok.pc <= 2)
+LTLSPEC NAME ok_ret_addr := G (ok.done -> ok.pc = ok.want)
+LTLSPEC NAME ok_live := G (ok.sp > 0 -> F ok.eff = 3)
+SPEC NAME ok_reach_empty := AG EF ok.sp = 0
+
+LTLSPEC NAME bad_depth := G (bad.sp <= 3)
+LTLSPEC NAME bad_ret_addr := G (bad.done -> bad.pc = bad.want)
+LTLSPEC NAME bad_live := G (bad.sp > 0 -> F bad.eff = 3)
+SPEC NAME bad_reach_empty := AG EF bad.sp = 0
