@@ -7,7 +7,7 @@
 python3 -m funco.main prog.funny -o out
 ./funrun.sh prog.funny gcd 12 18
 ./funrunll.sh prog.funny gcd 12 18
-python3 funtest.py
+python3 -m tests.backend
 ```
 
 Параметры компилятора:
