@@ -1,4 +1,4 @@
-minmax(a:int[]) requires length(a) > 0 returns mn:int, mx:int {
+minmax(a:int[]) requires length(a) > 0 returns mn:int, mx:int uses i {
     mn = a[0];
     mx = a[0];
     i = 1;
@@ -9,7 +9,7 @@ minmax(a:int[]) requires length(a) > 0 returns mn:int, mx:int {
     }
 }
 
-normalize(a:int[]) requires length(a) >= 2 returns b:int[] {
+normalize(a:int[]) requires length(a) >= 2 returns b:int[] uses mn,mx {
     b = a; // копия
     mn, mx = minmax(b);
     if (mx != mn) { b[0] = mn; b[1] = mx; }

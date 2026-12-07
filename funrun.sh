@@ -5,5 +5,5 @@ fn=$2
 shift 2
 cls=$(basename "$f" .funny)
 d=".funbuild"
-python3 -m funco.main "$f" -o "$d"
+python3 -m funco.main "$f" -o "$d" --runtime-asserts
 java -cp "$d:funrt" Run "$cls" "$fn" "$@"

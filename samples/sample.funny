@@ -17,6 +17,11 @@ gcd(x: int, y: int)
   r = a;
 }
 
+hihihi(x: int) requires x >= 2 returns y: int {
+  assert not (x == 2);
+  y = x;
+}
+
 // formula with a quantifier and implication
 sorted(a: int[]) =>
   forall (i: int | i >= 0 and i + 1 < length(a) -> a[i] <= a[i + 1])
