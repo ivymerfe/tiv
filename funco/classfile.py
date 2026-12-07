@@ -1,4 +1,5 @@
 import struct
+from .opcodes import *
 
 
 def wrap(v):
@@ -18,24 +19,24 @@ class Pool:
 
     def utf8(self, s):
         b = s.encode("utf-8")
-        return self.add(("u", s), b"\x01" + struct.pack(">H", len(b)) + b)
+        return self.add(("u", s), bytes([CONST_UTF8]) + struct.pack(">H", len(b)) + b)
 
     def integer(self, v):
-        return self.add(("i", v), b"\x03" + struct.pack(">i", v))
+        return self.add(("i", v), bytes([CONST_INTEGER]) + struct.pack(">i", v))
 
     def cls(self, name):
-        return self.add(("c", name), b"\x07" + struct.pack(">H", self.utf8(name)))
+        return self.add(("c", name), bytes([CONST_CLASS]) + struct.pack(">H", self.utf8(name)))
 
     def nat(self, name, desc):
         return self.add(
             ("n", name, desc),
-            b"\x0c" + struct.pack(">HH", self.utf8(name), self.utf8(desc)),
+            bytes([CONST_NAMEANDTYPE]) + struct.pack(">HH", self.utf8(name), self.utf8(desc)),
         )
 
     def method(self, owner, name, desc):
         return self.add(
             ("m", owner, name, desc),
-            b"\x0a" + struct.pack(">HH", self.cls(owner), self.nat(name, desc)),
+            bytes([CONST_METHODREF]) + struct.pack(">HH", self.cls(owner), self.nat(name, desc)),
         )
 
 
@@ -59,23 +60,23 @@ class Code:
     def iconst(self, v):
         v = wrap(v)
         if -1 <= v <= 5:
-            self.raw(3 + v)
+            self.raw(ICONST_0 + v)
         elif -128 <= v <= 127:
-            self.raw(0x10, v & 0xFF)
+            self.raw(BIPUSH, v & 0xFF)
         elif -32768 <= v <= 32767:
-            self.items.append(("b", b"\x11" + struct.pack(">h", v)))
+            self.items.append(("b", bytes([SIPUSH]) + struct.pack(">h", v)))
         else:
             i = self.pool.integer(v)
             if i < 256:
-                self.raw(0x12, i)
+                self.raw(LDC, i)
             else:
-                self.with_idx(0x13, i)
+                self.with_idx(LDC_W, i)
 
     def var(self, op, slot):
         if slot < 256:
             self.raw(op, slot)
         else:
-            self.items.append(("b", bytes([0xC4, op]) + struct.pack(">H", slot)))
+            self.items.append(("b", bytes([WIDE, op]) + struct.pack(">H", slot)))
 
     def assemble(self):
         pos = {}
@@ -99,11 +100,14 @@ def build_class(name, methods, pool):
     for mname, desc, code, max_stack, max_locals in methods:
         attr = struct.pack(">HHI", max_stack, max_locals, len(code)) + code
         attr += struct.pack(">HH", 0, 0)
-        body += struct.pack(">HHHH", 0x0009, pool.utf8(mname), pool.utf8(desc), 1)
+        body += struct.pack(
+            ">HHHH", ACC_PUBLIC | ACC_STATIC, pool.utf8(mname), pool.utf8(desc), 1
+        )
         body += struct.pack(">HI", pool.utf8("Code"), len(attr)) + attr
     this_idx = pool.cls(name)
     super_idx = pool.cls("java/lang/Object")
-    head = b"\xca\xfe\xba\xbe" + struct.pack(">HHH", 0, 50, len(pool.items) + 1)
+    head = b"\xca\xfe\xba\xbe" + struct.pack(">HHH", 0, CLASS_VERSION, len(pool.items) + 1)
     head += b"".join(pool.items)
-    head += struct.pack(">HHHHHH", 0x0031, this_idx, super_idx, 0, 0, len(methods))
+    flags = ACC_PUBLIC | ACC_FINAL | ACC_SUPER
+    head += struct.pack(">HHHHHH", flags, this_idx, super_idx, 0, 0, len(methods))
     return head + body + struct.pack(">H", 0)

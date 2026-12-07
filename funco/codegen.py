@@ -1,9 +1,17 @@
 from .classfile import Code, Pool, build_class
+from .opcodes import *
 
 ARR = "LImmutableIntArray;"
 OWNER = "ImmutableIntArray"
-BIN = {"add": 0x60, "sub": 0x64, "mul": 0x68, "div": 0x6C}
-CMP = {"eq": 0x9F, "ne": 0xA0, "lt": 0xA1, "ge": 0xA2, "gt": 0xA3, "le": 0xA4}
+BIN = {"add": IADD, "sub": ISUB, "mul": IMUL, "div": IDIV}
+CMP = {
+    "eq": IF_ICMPEQ,
+    "ne": IF_ICMPNE,
+    "lt": IF_ICMPLT,
+    "ge": IF_ICMPGE,
+    "gt": IF_ICMPGT,
+    "le": IF_ICMPLE,
+}
 INT_OPS = set(BIN) | set(CMP) | {"neg", "len", "load"}
 
 
@@ -72,18 +80,18 @@ def gen_method(pool, cls, fn, sigs, declared):
         if isinstance(a, int):
             code.iconst(a)
         else:
-            code.var(0x15 if ty[a] == "int" else 0x19, slot[a])
+            code.var(ILOAD if ty[a] == "int" else ALOAD, slot[a])
 
     def store(d):
-        code.var(0x36 if ty[d] == "int" else 0x3A, slot[d])
+        code.var(ISTORE if ty[d] == "int" else ASTORE, slot[d])
 
     def vcall(op, name, desc):
         code.with_idx(op, pool.method(OWNER, name, desc))
 
     def empty_array():
         code.iconst(0)
-        code.raw(0xBC, 10)
-        vcall(0xB8, "of", "([I)" + ARR)
+        code.raw(NEWARRAY, T_INT)
+        vcall(INVOKESTATIC, "of", "([I)" + ARR)
 
     for n in names:
         if n in pnames:
@@ -108,7 +116,7 @@ def gen_method(pool, cls, fn, sigs, declared):
                 store(d[0])
             elif o == "neg":
                 push(a[0])
-                code.raw(0x74)
+                code.raw(INEG)
                 store(d[0])
             elif o in BIN:
                 push(a[0])
@@ -121,7 +129,7 @@ def gen_method(pool, cls, fn, sigs, declared):
                 push(a[1])
                 code.jump(CMP[o], f"@T{cnt}")
                 code.iconst(0)
-                code.jump(0xA7, f"@E{cnt}")
+                code.jump(GOTO, f"@E{cnt}")
                 code.label(f"@T{cnt}")
                 code.iconst(1)
                 code.label(f"@E{cnt}")
@@ -129,64 +137,65 @@ def gen_method(pool, cls, fn, sigs, declared):
             elif o == "load":
                 push(a[0])
                 push(a[1])
-                code.with_idx(0xB6, pool.method(OWNER, "get", "(I)I"))
+                code.with_idx(INVOKEVIRTUAL, pool.method(OWNER, "get", "(I)I"))
                 store(d[0])
             elif o == "len":
                 push(a[0])
-                code.with_idx(0xB6, pool.method(OWNER, "length", "()I"))
+                code.with_idx(INVOKEVIRTUAL, pool.method(OWNER, "length", "()I"))
                 store(d[0])
             elif o == "aset":
                 for x in a:
                     push(x)
-                code.with_idx(0xB6, pool.method(OWNER, "with", "(II)" + ARR))
+                code.with_idx(INVOKEVIRTUAL, pool.method(OWNER, "with", "(II)" + ARR))
                 store(d[0])
             elif o == "call":
                 for x in a:
                     push(x)
                 ptypes, rtypes = sigs[i.aux]
-                code.with_idx(0xB8, pool.method(cls, i.aux, sig_desc(ptypes, rtypes)))
+                code.with_idx(INVOKESTATIC, pool.method(cls, i.aux, sig_desc(ptypes, rtypes)))
                 if len(d) == 1:
                     store(d[0])
                 else:
-                    code.var(0x3A, scratch)
+                    code.var(ASTORE, scratch)
                     for j, x in enumerate(d):
-                        code.var(0x19, scratch)
+                        code.var(ALOAD, scratch)
                         code.iconst(j)
-                        code.raw(0x2E)
+                        code.raw(IALOAD)
                         store(x)
             elif o == "jmp":
                 if i.aux[0] != nxt:
-                    code.jump(0xA7, i.aux[0])
+                    code.jump(GOTO, i.aux[0])
             elif o == "br":
                 t, f = i.aux
                 push(a[0])
                 if t == nxt:
-                    code.jump(0x99, f)
+                    code.jump(IFEQ, f)
                 elif f == nxt:
-                    code.jump(0x9A, t)
+                    code.jump(IFNE, t)
                 else:
-                    code.jump(0x9A, t)
-                    code.jump(0xA7, f)
+                    code.jump(IFNE, t)
+                    code.jump(GOTO, f)
             elif o == "ret":
                 if len(fn.rets) == 1:
                     push(a[0])
-                    code.raw(0xAC if fn.rets[0][1] == "int" else 0xB0)
+                    code.raw(IRETURN if fn.rets[0][1] == "int" else ARETURN)
                 else:
                     code.iconst(len(a))
-                    code.raw(0xBC, 10)
+                    code.raw(NEWARRAY, 10)
                     for j, x in enumerate(a):
-                        code.raw(0x59)
+                        code.raw(DUP)
                         code.iconst(j)
                         push(x)
-                        code.raw(0x4F)
-                    code.raw(0xB0)
+                        code.raw(IASTORE)
+                    code.raw(ARETURN)
             elif o == "trap":
-                code.with_idx(0xBB, pool.cls("java/lang/AssertionError"))
-                code.raw(0x59)
+                code.with_idx(NEW, pool.cls("java/lang/AssertionError"))
+                code.raw(DUP)
                 code.with_idx(
-                    0xB7, pool.method("java/lang/AssertionError", "<init>", "()V")
+                    INVOKESPECIAL,
+                    pool.method("java/lang/AssertionError", "<init>", "()V"),
                 )
-                code.raw(0xBF)
+                code.raw(ATHROW)
             else:
                 raise ValueError(f"unknown op {o}")
 
