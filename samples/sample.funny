@@ -17,9 +17,10 @@ gcd(x: int, y: int)
   r = a;
 }
 
-hihihi(x: int) requires x >= 2 returns y: int {
+hihihi(x: int) requires x >= 2 returns y: int uses arr: int[] {
   assert not (x == 2);
-  y = x;
+  arr[0] = x;
+  y = arr[0];
 }
 
 // formula with a quantifier and implication
